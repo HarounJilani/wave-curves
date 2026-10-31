@@ -10,7 +10,7 @@ export class Simulator {
         this.nu = 1e-6; // viscosité
 
         // Bornes de sécurité pour le rayon (évite les instabilités numériques)
-        this.minRadius = 0.05;
+        this.minRadius = 0.1;
         this.maxRadius = 5.0;
     }
 

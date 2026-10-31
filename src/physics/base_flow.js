@@ -86,10 +86,10 @@ export class BaseFlow {
         const c = matD.Dzz;
 
         const trace = a + c;
-        const diff = a - c;
-        const discriminant = Math.sqrt(diff * diff + 4.0 * b * b);
+        const diff = a - c; // idendité remarquable
+        const discriminant = Math.sqrt(diff * diff + 4.0 * b * b);  // > 0
 
-        const lambda_min = 0.5 * (trace - discriminant);
+        const lambda_min = 0.5 * (trace - discriminant); // forcement la plus petite car  - discriminant et pas +
 
         if (Math.abs(b) < 1e-6) {
             if (a < c) {

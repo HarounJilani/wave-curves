@@ -104,6 +104,8 @@ async function init() {
 
     const stats = new Stats();
     stats.showPanel(0);
+    stats.dom.style.transform = 'scale(2.25)';
+    stats.dom.style.transformOrigin = 'top left';
     document.body.appendChild(stats.dom);
 
     // ==========================================
