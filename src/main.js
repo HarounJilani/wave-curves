@@ -2,7 +2,7 @@ import { SceneManager } from './scene/scene_manager.js';
 import { createWaterMesh } from './scene/water_mesh.js';
 import * as THREE from 'three';
 import Stats from 'three/addons/libs/stats.module.js';
-import { GUI } from 'three/addons/libs/lil-gui.module.min.js'; // Import de l'UI
+import { GUI } from 'three/addons/libs/lil-gui.module.min.js'; 
 
 import { BaseFlow } from './physics/base_flow.js';
 import { Simulator } from './physics/simulator.js';
@@ -18,13 +18,12 @@ const POOL_HALF_SIZE = sceneManager.poolSize * 0.5; // 5.0 mètres
 const MAX_GPU_CAPACITY = 2048;
 const MAX_ACTIVE_CURVES = 20; 
 
-// Paramètres éditables via l'interface
 const uiParams = {
-    numPoints: 24,          // Résolution de la courbe
-    waveWidth: 3.0,         // Largeur (mètres)
-    wavenumber: 1.0,          // ||k|| = 2*PI / lambda (Longueur d'onde ~ 1m)
-    initialAction: 2.0,     // Énergie initiale
-    radius: 1.5,            // Rayon d'influence
+    numPoints: 24,          // resolution de la courbe
+    waveWidth: 3.0,         // largeur (mètres)
+    wavenumber: 1.0,          // ||k|| = 2*PI / lambda (longueur d'onde)
+    initialAction: 2.0,     // energie initiale
+    radius: 1.5,            // rayon d'influence
     isPaused: false,       
     clearWaves: () => { activeCurves.length = 0; }
 };
@@ -32,10 +31,9 @@ const uiParams = {
 const activeCurves = [];
 const tempK = new THREE.Vector2();
 
-/**
- * Instancie une onde géométrique uniquement dans les limites de la piscine.
- */
-function spawnWave(startX, startZ, baseFlow, simulator, time) {
+
+ // on instancie une onde géométrique uniquement dans les limites de la piscine
+function spawnWave(startX, startZ, baseFlow, time) {
     if (Math.abs(startX) > POOL_HALF_SIZE || Math.abs(startZ) > POOL_HALF_SIZE) return;
 
     const lambda_min = baseFlow.getOptimalWaveParameters(startX, startZ, time, tempK);
@@ -58,7 +56,7 @@ function spawnWave(startX, startZ, baseFlow, simulator, time) {
     const kx = tempK.x * kNorm;
     const kz = tempK.y * kNorm;
 
-    // Utilisation du paramètre de l'UI combiné à la force du courant
+    // utilisation du paramètre de l'UI combiné à la force du courant
     const initialAction = Math.abs(lambda_min) * uiParams.initialAction;
     const milieu = (numPts - 1) * 0.5;
 
@@ -79,7 +77,8 @@ function spawnWave(startX, startZ, baseFlow, simulator, time) {
     }
 }
 
-function cullOutOfBoundsPoints(curve) {
+function cullOutOfBoundsPoints(curve) 
+{
     const stride = curve.stride;
     const data = curve.data;
 
@@ -95,7 +94,7 @@ function cullOutOfBoundsPoints(curve) {
 }
 
 async function init() {
-    const waterMesh = await createWaterMesh();
+    const waterMesh = await createWaterMesh(sceneManager.tileTexture);
     sceneManager.add(waterMesh);
 
     const clock = new THREE.Clock();
@@ -141,26 +140,30 @@ async function init() {
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
         raycaster.setFromCamera(mouse, sceneManager.camera);
-        if (raycaster.ray.intersectPlane(waterPlane, intersectPoint)) {
+        if (raycaster.ray.intersectPlane(waterPlane, intersectPoint))
+        {
             isPointerInsidePool = (Math.abs(intersectPoint.x) <= POOL_HALF_SIZE && Math.abs(intersectPoint.z) <= POOL_HALF_SIZE);
-        } else {
+        } 
+        else 
+        {
             isPointerInsidePool = false;
         }
     }
-
-    // Création de vague strictement liée au clic (pas de timer périodique)
+   
     container.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0) return; // Ignore le clic droit / molette
+        if (e.button !== 0) return; 
         updatePointerTarget(e);
         
         if (isPointerInsidePool) {
-            spawnWave(intersectPoint.x, intersectPoint.z, baseFlow, simulator, simTime);
+            spawnWave(intersectPoint.x, intersectPoint.z, baseFlow, simTime);
         }
     });
 
     container.addEventListener('pointermove', updatePointerTarget);
     container.addEventListener('contextmenu', (e) => e.preventDefault());
 
+    // on calcul la direction de lumiere une seule fois
+    const lightWorldDir = new THREE.Vector3(0.5, 0.7, 0.5).normalize(); 
     const FIXED_DT = 1.0 / 60.0;
     let accumulator = 0.0;
     let simTime = 0.0;
@@ -170,8 +173,6 @@ async function init() {
         requestAnimationFrame(animate);
 
         const realDt = clock.getDelta();
-        const elapsedTime = clock.getElapsedTime();
-
         accumulator += Math.min(realDt, 0.1);
 
         while (accumulator >= FIXED_DT) {
@@ -188,12 +189,12 @@ async function init() {
                 simTime += FIXED_DT;
             }
             accumulator -= FIXED_DT;
-
         }
 
         const curveData = waterMesh.userData.curveData;
         let globalPointIndex = 0;
 
+        // passage des courbes vers la GPU
         for (let c = 0; c < activeCurves.length; c++) {
             const curve = activeCurves[c];
             const currentNumPoints = curve.numPoints;
@@ -221,17 +222,11 @@ async function init() {
 
         waterMesh.userData.curveTexture.needsUpdate = true;
         waterMesh.material.uniforms.uNumPoints.value = globalPointIndex;
+        waterMesh.material.uniforms.uLightDirection.value.copy(lightWorldDir);
 
-        const lightWorldDir = new THREE.Vector3(0.5, 0.7, 0.5).normalize();
-        const lightViewDir = lightWorldDir.clone().transformDirection(sceneManager.camera.matrixWorldInverse);
-        waterMesh.material.uniforms.uLightDirection.value.copy(lightViewDir);
-        waterMesh.material.uniforms.uTime.value = elapsedTime;
-
-        // On passe le vrai delta time au SceneManager pour un mouvement caméra régulier
         sceneManager.render(realDt);
         stats.end();
     }
-
     animate();
 }
 

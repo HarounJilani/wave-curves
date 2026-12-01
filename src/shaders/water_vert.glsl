@@ -1,23 +1,23 @@
 uniform sampler2D uCurveData;
 uniform int uNumPoints;
-uniform float uTextureWidth; // CORRECTION 1 : Déclaration explicite de la largeur
+uniform float uTextureWidth; 
 
-// Variables partagées avec le Fragment Shader
-varying vec3 vNormal;
-varying vec3 vViewPosition;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPosition;
 
 vec4 readCurvePixel(int pixelIndex) {
-    // Normalisation de l'indice du pixel vers l'espace UV [0.0, 1.0]
-    // L'ajout de 0.5 cible le centre exact du texel pour éviter l'interpolation matérielle
+
     float u = (float(pixelIndex) + 0.5) / uTextureWidth;
 
-    // Échantillonnage sur la ligne centrale verticale (y = 0.5)
     return texture2D(uCurveData, vec2(u, 1.0));
 }
 
-float calculateElevation(vec2 vertPos2D) {
+// on retourne l'elevation + la normal en une seule passe 
+// au lieu de calculer la normal avec 4 appel de différences finies + epsilon...
+vec3 calculateElevationAndGradient(vec2 vertPos2D) {
     float rawElevationSum = 0.0;
-    float totalSteepness = 0.0; // Correspond à 's_t' dans le papier
+    vec2 rawGradSum = vec2(0.0);
+    float totalSteepness = 0.0; // correspond à 's_t' dans le papier
 
     for (int i = 0; i < uNumPoints - 1; i++) {
         vec4 pixA1 = readCurvePixel(i * 2);
@@ -30,71 +30,73 @@ float calculateElevation(vec2 vertPos2D) {
         vec2 ab = posB - posA;
         float abLenSq = dot(ab, ab);
 
-        if (abLenSq > 0.00001) {
+        if (abLenSq > 0.00001 && abLenSq < 1.0) { // on evite les segments très grand
             float s = clamp(dot(vertPos2D - posA, ab) / abLenSq, 0.0, 1.0);
             vec2 projectedPoint = mix(posA, posB, s);
-            float dist = distance(vertPos2D, projectedPoint);
+            vec2 diff = vertPos2D - projectedPoint;
+            float dist = length(diff);
+            
             float radius = mix(pixA2.z, pixB2.z, s);
 
             if (dist < radius) {
                 vec2 k = mix(pixA1.zw, pixB1.zw, s);
                 float kNorm = length(k); // ||ki||
 
-                float theta = mix(pixA2.x, pixB2.x, s) + dot(k, (vertPos2D - projectedPoint));
+                float theta = mix(pixA2.x, pixB2.x, s) + dot(k, diff);
                 float amplitude = mix(pixA2.w, pixB2.w, s);
                 
-                // Noyau d'atténuation
-                float psi = 0.5 * (1.0 + cos(3.14159265 * (dist / radius)));
+                // noyau d'atténuation
+                float anglePsi = 3.14159265 * (dist / radius);
+                float psi = 0.5 * (1.0 + cos(anglePsi));
 
-                rawElevationSum += (amplitude * psi) * sin(theta);
+                float sinTheta = sin(theta);
+                float cosTheta = cos(theta);
 
+                rawElevationSum += (amplitude * psi) * sinTheta;
                 totalSteepness += (amplitude * psi) * kNorm;
+
+                // la hauteur local est η_i(x,z) = A * ψ(d) * sin(θ)
+                // on calcul le gradient anlytique ∇η = (dη/dx, dη/dz) pour remplacer les 4 appels de différences finies en un appel !
+                vec2 gradPsi = vec2(0.0);
+                if (dist > 0.00001) 
+                {
+                    float dPsi_dDist = -0.5 * (3.14159265 / radius) * sin(anglePsi);
+                    gradPsi = dPsi_dDist * (diff / dist);
+                }
+                // le restultat est theoriquement : ∇η_i = A * (∇ψ * sin(θ) + ψ * cos(θ) * k)
+                rawGradSum += amplitude * (gradPsi * sinTheta + psi * cosTheta * k);
             }
         }
     }
 
-    // application de l'Équation 29 (Soft-clamping)
-    float sc = 3.0; // Seuil de cambrure s_c défini par le papier
-    if (totalSteepness > 0.0001) {
+    // application de l'equation 29 (Soft-clamping)
+    float sc = 3.0; // seuil de cambrure s_c défini par le papier
+    if (totalSteepness > 0.0001) 
+    {
         float clampFactor = (sc / totalSteepness) * tanh(totalSteepness / sc);
-        return rawElevationSum * clampFactor;
+        return vec3(rawElevationSum * clampFactor, rawGradSum * clampFactor);
     }
 
-    return rawElevationSum;
+    return vec3(rawElevationSum, rawGradSum);
 }
 
 void main() {
     vec3 transformed = position;
     vec2 vertPos2D = position.xz;
 
-    // 1. Calcul de la hauteur au sommet actuel
-    float totalElevation = calculateElevation(vertPos2D);
-    transformed.y += totalElevation;
+    // on calcule simultané la hauteur et du gradient analytique
+    vec3 elevAndGrad = calculateElevationAndGradient(vertPos2D);
+    transformed.y += elevAndGrad.x;
 
-    // 2. Différences finies pour le calcul des tangentes (epsilon de 0.1 mètre)
-    float eps = 0.1;
-
-    // Hauteur au sommet légèrement décalé en +X et -X
-    float hX1 = calculateElevation(vertPos2D + vec2(eps, 0.0));
-    float hX2 = calculateElevation(vertPos2D - vec2(eps, 0.0));
-
-    // Hauteur au sommet légèrement décalé en +Z et -Z
-    float hZ1 = calculateElevation(vertPos2D + vec2(0.0, eps));
-    float hZ2 = calculateElevation(vertPos2D - vec2(0.0, eps));
-
-    // 3. Dérivées partielles (pente) selon X et Z
-    float dHdx = (hX1 - hX2) / (2.0 * eps);
-    float dHdz = (hZ1 - hZ2) / (2.0 * eps);
-
-    // 4. Assemblage de la vraie normale inclinée
-	// PEUt on eviter les 4 appel de calculateElevation et claculer la normal avec "∇𝜂≈−𝐴𝐤sin(𝜃)" ?
+    // la normale de la surface est donc  F(x,y,z) = y - η(x,z)
+    float dHdx = elevAndGrad.y;
+    float dHdz = elevAndGrad.z;
     vec3 trueNormal = normalize(vec3(-dHdx, 1.0, -dHdz));
 
-    vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
-    vViewPosition = -mvPosition.xyz;
+    // on travaille en world space
+    vec4 worldPosition = modelMatrix * vec4(transformed, 1.0);
+    vWorldPosition = worldPosition.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * trueNormal);
 
-    // 5. Transformation de la nouvelle normale
-    vNormal = normalMatrix * trueNormal;
-
-    gl_Position = projectionMatrix * mvPosition;
+    gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }

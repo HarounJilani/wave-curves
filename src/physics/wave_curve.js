@@ -1,6 +1,6 @@
 export class WaveCurve {
     /**
-     * @param {number} maxCapacity - Nombre maximal de points alloués
+     * @param {number} maxCapacity - nombre maximal de points alloués
      */
     constructor(maxCapacity) {
         this.maxCapacity = maxCapacity;
@@ -56,9 +56,5 @@ export class WaveCurve {
         this.data.copyWithin(offsetToRemove, offsetToRemove + this.stride, endOffset);
         this.activeNumPoints--;
         return true;
-    }
-
-    clear() {
-        this.activeNumPoints = 0;
     }
 }

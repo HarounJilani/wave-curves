@@ -27,12 +27,10 @@ export class SceneManager {
         this.controls.dampingFactor = 0.06;
         this.controls.maxPolarAngle = Math.PI * 0.49;
         
-        // Désactive le zoom natif saccadé pour utiliser notre zoom smooth
         this.controls.enableZoom = false; 
         this.minDistance = 2.0;
         this.maxDistance = 30.0;
         
-        // Sépare les clics : Gauche (libre pour les vagues), Molette (Pan), Droit (Rotation)
         this.controls.mouseButtons = {
             LEFT: null,
             MIDDLE: THREE.MOUSE.PAN,
@@ -42,7 +40,6 @@ export class SceneManager {
 
         this.targetZoomDistance = this.camera.position.distanceTo(this.controls.target);
 
-        // Vecteurs pré-alloués pour le mouvement fluide (Zero-GC)
         this._zoomDir = new THREE.Vector3();
         this._forward = new THREE.Vector3();
         this._right = new THREE.Vector3();
@@ -66,15 +63,13 @@ export class SceneManager {
     _initSmoothCameraEvents() {
         const dom = this.renderer.domElement;
 
-        // Zoom à la molette (Interpolation douce)
         dom.addEventListener('wheel', (e) => {
             e.preventDefault();
             const delta = Math.sign(e.deltaY);
-            this.targetZoomDistance *= (1.0 + delta * 0.1); // +/- 10% par cran
+            this.targetZoomDistance *= (1.0 + delta * 0.1);
             this.targetZoomDistance = Math.max(this.minDistance, Math.min(this.maxDistance, this.targetZoomDistance));
         }, { passive: false });
 
-        // Mouvement ZQSD + E/F
         window.addEventListener('keydown', (e) => {
             if (e.target.tagName === 'INPUT') return;
             switch (e.code) {
@@ -110,21 +105,22 @@ export class SceneManager {
         tileCanvas.width = 512;
         tileCanvas.height = 512;
         const ctx = tileCanvas.getContext('2d');
-        ctx.fillStyle = '#b7dce6';
+        ctx.fillStyle = '#9ac7d6';
         ctx.fillRect(0, 0, 512, 512);
         const tile = 64;
         for (let y = 0; y < 512; y += tile) {
             for (let x = 0; x < 512; x += tile) {
-                ctx.fillStyle = ((x / tile + y / tile) % 2 === 0) ? '#cce8ed' : '#a8d1dc';
-                ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
+                ctx.fillStyle = ((x / tile + y / tile) % 2 === 0) ? '#a6d2e0' : '#95c4d4';
+                ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
             }
         }
-        ctx.strokeStyle = 'rgba(36, 92, 113, 0.45)';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(28, 78, 98, 0.18)';
+        ctx.lineWidth = 2;
         for (let p = 0; p <= 512; p += tile) {
             ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 512); ctx.stroke();
             ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(512, p); ctx.stroke();
         }
+
         const tileTexture = new THREE.CanvasTexture(tileCanvas);
         tileTexture.colorSpace = THREE.SRGBColorSpace;
         tileTexture.wrapS = tileTexture.wrapT = THREE.RepeatWrapping;
@@ -167,6 +163,7 @@ export class SceneManager {
 
         this.scene.add(poolGroup);
         this.pool = poolGroup;
+        this.tileTexture = tileTexture; 
     }
 
     add(object) { this.scene.add(object); }
@@ -179,7 +176,6 @@ export class SceneManager {
     }
 
     render(dt = 0.016) {
-        // Déplacement fluide (ZQSD + E/F)
         if (this._keys.forward || this._keys.backward || this._keys.left || this._keys.right || this._keys.up || this._keys.down) {
             this.camera.getWorldDirection(this._forward);
             this._forward.y = 0.0;
@@ -202,7 +198,6 @@ export class SceneManager {
 
         this.controls.update();
 
-        // Zoom interpolé
         this._zoomDir.subVectors(this.camera.position, this.controls.target);
         const currentDist = this._zoomDir.length();
         if (Math.abs(currentDist - this.targetZoomDistance) > 1e-4) {

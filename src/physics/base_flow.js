@@ -17,40 +17,36 @@ export class BaseFlow {
     }
 
     /**
-     * Évalue le champ de vitesse U(x, z)
-     * @param {number} x - Coordonnée spatiale X
-     * @param {number} z - Coordonnée spatiale Z
-     * @param {THREE.Vector2} out - Vecteur cible (Zero-GC)
-     * @returns {THREE.Vector2} - Le vecteur vitesse (Ux, Uz)
+     * on évalue le champ de vitesse U(x, z)
+     * @param {number} x - coordonnée spatiale X
+     * @param {number} z - coordonnée spatiale Z
+     * @param {THREE.Vector2} out 
+     * @returns {THREE.Vector2} - vecteur vitesse (Ux, Uz)
      */
-    getVelocity(x, z, time, out = this._velResult) {
-        if (this.flowType === 'canal') {
+    getVelocity(x, z, time, out = this._velResult) // on pourrait utiliser le temps
+    {
+        if (this.flowType === 'canal') 
+        {
             const Ux = -0.15 * x;
             const Uz = this.speed * (0.6 + 0.35 * Math.exp(-0.15 * x * x));
             out.set(Ux, Uz);
         } 
-        else if (this.flowType === 'vortex') {
+        else if (this.flowType === 'vortex') 
+        {
             const r2 = x * x + z * z + 1.5;
             const swirl = 1.5 * this.speed;
             const Ux = (-z * swirl) / r2 - 0.12 * x;
             const Uz = ( x * swirl) / r2 - 0.12 * z;
             out.set(Ux, Uz);
         } 
-    return out;
-}
-
-    getVelocity1(x, z, time, out = this._velResult) {
-        out.set(0.5, 0.5); // Eau calme
-        return out; 
+        return out;
     }
 
-    /**
-     * Évalue le gradient de vitesse ∇U par différences finies (Version Zero-GC)
-     */
-    getVelocityGradient(x, z, time, out = this._gradResult) {
+     // on evalue le gradient de vitesse par différences finies
+    getVelocityGradient(x, z, time, out = this._gradResult) 
+    {
         const epsilon = 0.01; 
 
-        // Évaluation de la vitesse dans les vecteurs pré-alloués
         this.getVelocity(x + epsilon, z, time, this._vPlusX);
         this.getVelocity(x - epsilon, z, time, this._vMinusX);
         this.getVelocity(x, z + epsilon, time, this._vPlusZ);
@@ -64,7 +60,8 @@ export class BaseFlow {
         return out;
     }
 
-    getMatrixD(x, z, time, out = this._matDResult) {
+    getMatrixD(x, z, time, out = this._matDResult) 
+    {
         this.getVelocityGradient(x, z, time, this._gradResult);
 
         out.Dxx = this._gradResult.Uxx;
@@ -73,12 +70,9 @@ export class BaseFlow {
         
         return out;
     }
-
-    /**
-     * Isole l'axe de compression maximale du fluide.
-     */
-    getOptimalWaveParameters(x, z, time, outK) {
-        // Utilisation explicite du résultat Zero-GC
+     // on isole l'axe de compression maximale du fluide le vecteur d'onde k
+    getOptimalWaveParameters(x, z, time, outK) 
+    {
         const matD = this.getMatrixD(x, z, time, this._matDResult);
 
         const a = matD.Dxx;
@@ -91,13 +85,16 @@ export class BaseFlow {
 
         const lambda_min = 0.5 * (trace - discriminant); // forcement la plus petite car  - discriminant et pas +
 
-        if (Math.abs(b) < 1e-6) {
+        if (Math.abs(b) < 1e-6) 
+        {
             if (a < c) {
                 outK.set(1.0, 0.0);
             } else {
                 outK.set(0.0, 1.0);
             }
-        } else {
+        } 
+        else 
+        {
             const vx = -b;
             const vz = a - lambda_min;
 
@@ -108,7 +105,6 @@ export class BaseFlow {
                 outK.set(1.0, 0.0); 
             }
         }
-
         return lambda_min;
     }
 }
