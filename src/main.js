@@ -119,8 +119,8 @@ async function init() {
     'Jet (cisaillement)': 'jet'
     }).name('Type de courant');
 
-    gui.domElement.style.width = '600px';
-    gui.domElement.style.fontSize = '20px';
+    gui.domElement.style.width = '500px';
+    gui.domElement.style.fontSize = '15px';
     gui.add(uiParams, 'initialAction', 0.15, 10.0, 0.05).name('Énergie initiale (action)');
     gui.add(uiParams, 'criticalSteepness', 0.1, 3.0, 0.05)
        .name('Cambrure max')
