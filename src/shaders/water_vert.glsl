@@ -1,6 +1,7 @@
 uniform sampler2D uCurveData;
 uniform int uNumPoints;
 uniform float uTextureWidth; 
+uniform float uSc; // seuil de cambrure s_c discuté par le papier et modifiable en temps reel
 
 varying vec3 vWorldNormal;
 varying vec3 vWorldPosition;
@@ -70,10 +71,9 @@ vec3 calculateElevationAndGradient(vec2 vertPos2D) {
     }
 
     // application de l'equation 29 (Soft-clamping)
-    float sc = 3.0; // seuil de cambrure s_c défini par le papier
     if (totalSteepness > 0.0001) 
     {
-        float clampFactor = (sc / totalSteepness) * tanh(totalSteepness / sc);
+        float clampFactor = (uSc / totalSteepness) * tanh(totalSteepness / uSc);
         return vec3(rawElevationSum * clampFactor, rawGradSum * clampFactor);
     }
 

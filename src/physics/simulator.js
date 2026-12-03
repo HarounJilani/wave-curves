@@ -9,6 +9,8 @@ export class Simulator {
 
         this.minRadius = 0.1;
         this.maxRadius = 5.0;
+        this.maxKObserved = 0.0;
+        this.frameCounter = 0;
     }
 
 
@@ -106,8 +108,10 @@ export class Simulator {
             let newKx = p.kx + dkx * dt;
             let newKz = p.kz + dkz * dt;
 
-            // Plafonnement de ||k|| pour éviter l'aliasing sur la grille 256x256
-            const kMax = 12.0;
+
+            // on plafonne le ||k|| pour éviter l'aliasing et les artifcats avec les tourbillons qui augmentent 
+            // fortement le ||k||
+             const kMax = 13.4;
             const newKNorm = Math.hypot(newKx, newKz);
             if (newKNorm > kMax) {
                 const scale = kMax / newKNorm;
@@ -173,7 +177,7 @@ export class Simulator {
       {
             const p = waveCurve.getPoint(i);
             const kNorm = kNormAtPoint[i];
-
+            
             // on calcule la l'amortissement visqueux de l'action (friction de l'eau)
             const friction = Math.exp(-2.0 * this.nu * kNorm * kNorm * dt);
             const finalAction = p.action * friction;

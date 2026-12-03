@@ -39,6 +39,13 @@ export class BaseFlow {
             const Uz = ( x * swirl) / r2 - 0.12 * z;
             out.set(Ux, Uz);
         } 
+
+        else if (this.flowType === 'jet') 
+        {
+            const width = 2.0;
+            const Uz = 1.5 * this.speed * Math.exp(-(x * x) / (width * width));
+            out.set(0.0, Uz);
+        }
         return out;
     }
 
@@ -83,7 +90,7 @@ export class BaseFlow {
         const diff = a - c; // idendité remarquable
         const discriminant = Math.sqrt(diff * diff + 4.0 * b * b);  // > 0
 
-        const lambda_min = 0.5 * (trace - discriminant); // forcement la plus petite car  - discriminant et pas +
+        const lambda_min = 0.5 * (trace - discriminant); // forcement la plus petite car  -discriminant et pas +
 
         if (Math.abs(b) < 1e-6) 
         {

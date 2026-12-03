@@ -20,10 +20,11 @@ const MAX_ACTIVE_CURVES = 20;
 
 const uiParams = {
     numPoints: 24,          // resolution de la courbe
-    waveWidth: 3.0,         // largeur (mètres)
-    wavenumber: 1.0,          // ||k|| = 2*PI / lambda (longueur d'onde)
+    waveWidth: 6.0,         // largeur (mètres)
+    wavenumber: 5.5,          // ||k|| = 2*PI / lambda (longueur d'onde)
     initialAction: 2.0,     // energie initiale
     radius: 1.5,            // rayon d'influence
+    criticalSteepness: 0.5, // seuil de cambrure s_c
     isPaused: false,       
     clearWaves: () => { activeCurves.length = 0; }
 };
@@ -94,7 +95,7 @@ function cullOutOfBoundsPoints(curve)
 }
 
 async function init() {
-    const waterMesh = await createWaterMesh(sceneManager.tileTexture);
+    const waterMesh = await createWaterMesh(sceneManager.tileTexture, MAX_GPU_CAPACITY);
     sceneManager.add(waterMesh);
 
     const clock = new THREE.Clock();
@@ -115,11 +116,17 @@ async function init() {
     gui.add(baseFlow, 'flowType', {
     'Canal convergent': 'canal',
     'Tourbillon ': 'vortex',
+    'Jet (cisaillement)': 'jet'
     }).name('Type de courant');
 
-    gui.domElement.style.width = '650px';
+    gui.domElement.style.width = '600px';
     gui.domElement.style.fontSize = '20px';
-    gui.add(uiParams, 'initialAction', 0.15, 10.0, 0.05).name('Énergie (action)');
+    gui.add(uiParams, 'initialAction', 0.15, 10.0, 0.05).name('Énergie initiale (action)');
+    gui.add(uiParams, 'criticalSteepness', 0.1, 3.0, 0.05)
+       .name('Cambrure max')
+       .onChange((value) => {
+           waterMesh.material.uniforms.uSc.value = value;
+       });
     gui.add(uiParams, 'waveWidth', 1.0, 10.0, 0.5).name('Largeur (mètres)');
     gui.add(uiParams, 'wavenumber', 1.0, 9.0, 0.1).name('Nombre d\'onde ||k||');
     gui.add(uiParams, 'radius', 0.1, 5.0, 0.1).name('Rayon');
@@ -162,8 +169,6 @@ async function init() {
     container.addEventListener('pointermove', updatePointerTarget);
     container.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    // on calcul la direction de lumiere une seule fois
-    const lightWorldDir = new THREE.Vector3(0.5, 0.7, 0.5).normalize(); 
     const FIXED_DT = 1.0 / 60.0;
     let accumulator = 0.0;
     let simTime = 0.0;
@@ -222,7 +227,7 @@ async function init() {
 
         waterMesh.userData.curveTexture.needsUpdate = true;
         waterMesh.material.uniforms.uNumPoints.value = globalPointIndex;
-        waterMesh.material.uniforms.uLightDirection.value.copy(lightWorldDir);
+        waterMesh.material.uniforms.uSc.value = uiParams.criticalSteepness;
 
         sceneManager.render(realDt);
         stats.end();
